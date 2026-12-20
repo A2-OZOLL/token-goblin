@@ -30,6 +30,25 @@ def test_export_offline(tmp_path, monkeypatch):
     assert json.loads(report.read_text(encoding="utf-8")) == data
 
 
+def test_export_escapes_formula_leading_text(tmp_path):
+    report = tmp_path / "run.json"
+    output = tmp_path / "pairs.csv"
+    ids = ["=1+2", "+42", "-1", "@name", "  =1", "\tvalue", "\rvalue", "\nvalue", "＝1"]
+    pairs = [{"id": case_id, "baseline": {"input_tokens": 0}, "optimized": {}} for case_id in ids]
+    data = {"model": "=SUM(1,2)", "provider": "+provider", "results": pairs}
+    report.write_text(json.dumps(data), encoding="utf-8")
+
+    assert cli.main(["export", "--report", str(report), "--output", str(output)]) == 0
+    with output.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["id"] for row in rows] == ["'" + case_id for case_id in ids]
+    assert rows[0]["model"] == "'=SUM(1,2)"
+    assert rows[0]["provider"] == "'+provider"
+    assert rows[0]["baseline_input_tokens"] == "0"
+    assert rows[0]["optimized_input_tokens"] == ""
+    assert json.loads(report.read_text(encoding="utf-8")) == data
+
+
 def test_bad_pair_leaves_no_partial_export(tmp_path):
     report = tmp_path / "run.json"
     report.write_text('{"provider":"hf","model":"a","results":[{}]}', encoding="utf-8")

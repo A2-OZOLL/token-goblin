@@ -78,6 +78,16 @@ def _run_benchmark(provider, cases, output: Path, resume=False, progress=None):
     return report
 
 
+def _csv_cell(value):
+    if not isinstance(value, str):
+        return value
+    # Some spreadsheet importers ignore whitespace before a formula.
+    prefixes = ("=", "+", "-", "@", "＝", "＋", "－", "＠")
+    if value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(prefixes):
+        return "'" + value
+    return value
+
+
 def export_csv(source: Path, output: Path):
     report = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(report["results"], list):
@@ -92,7 +102,7 @@ def export_csv(source: Path, output: Path):
             if not isinstance(pair[side], dict):
                 raise TypeError(f"Invalid {side} result.")
             row.extend(pair[side].get(field) for field in fields)
-        rows.append(row)
+        rows.append([_csv_cell(value) for value in row])
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8", newline="") as stream:
